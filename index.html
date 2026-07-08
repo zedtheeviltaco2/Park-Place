@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1D5BA4">
+<title>Parking Finder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ============ TOKENS — wayfinding signage system ============
+   concrete   #ECECe6  page ground
+   card       #FFFFFF  panels
+   asphalt    #23262B  ink
+   sign-blue  #1D5BA4  primary (international P-sign blue)
+   paint      #E8B830  lot-paint yellow, best-result stripe
+   line       #D6D6CE  hairlines
+================================================================ */
+:root{
+  --concrete:#ECECE6; --card:#FFFFFF; --ink:#23262B; --ink-soft:#5C6068;
+  --blue:#1D5BA4; --blue-deep:#164778; --paint:#E8B830; --paint-ink:#4A3A05;
+  --line:#D6D6CE; --danger:#B3402E; --ok:#2E7D4F;
+  --disp:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --r:10px; --shadow:0 1px 3px rgba(35,38,43,.10);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{font-size:16px}
+body{
+  font-family:var(--body);background:var(--concrete);color:var(--ink);
+  min-height:100dvh;line-height:1.45;
+  padding-bottom:calc(64px + env(safe-area-inset-bottom));
+}
+button{font-family:inherit;font-size:inherit;cursor:pointer;border:none;background:none;color:inherit}
+input,select{font-family:inherit;font-size:1rem}
+:focus-visible{outline:3px solid var(--paint);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---------- header ---------- */
+header{
+  background:var(--blue);color:#fff;padding:14px 16px 12px;
+  padding-top:calc(14px + env(safe-area-inset-top));
+  display:flex;align-items:center;gap:10px;
+}
+.p-badge{
+  width:34px;height:34px;background:#fff;color:var(--blue);border-radius:6px;
+  font-family:var(--disp);font-weight:700;font-size:26px;line-height:34px;
+  text-align:center;flex:none;
+}
+header h1{font-family:var(--disp);font-weight:600;font-size:1.5rem;letter-spacing:.02em;text-transform:uppercase}
+header .sub{font-size:.72rem;opacity:.85;letter-spacing:.06em;text-transform:uppercase}
+
+/* ---------- layout ---------- */
+main{max-width:560px;margin:0 auto;padding:16px 14px 24px}
+.view{display:none}.view.active{display:block}
+h2{font-family:var(--disp);font-weight:600;font-size:1.25rem;text-transform:uppercase;letter-spacing:.03em;margin:18px 0 8px}
+h2:first-child{margin-top:0}
+.hint{color:var(--ink-soft);font-size:.85rem;margin-bottom:10px}
+
+/* ---------- tab bar ---------- */
+nav.tabbar{
+  position:fixed;left:0;right:0;bottom:0;background:var(--card);
+  border-top:1px solid var(--line);display:flex;z-index:40;
+  padding-bottom:env(safe-area-inset-bottom);
+}
+nav.tabbar button{
+  flex:1;padding:9px 4px 8px;text-align:center;color:var(--ink-soft);
+  font-family:var(--disp);font-weight:600;font-size:.95rem;text-transform:uppercase;letter-spacing:.04em;
+  border-top:3px solid transparent;
+}
+nav.tabbar button.active{color:var(--blue);border-top-color:var(--paint)}
+nav.tabbar .ico{display:block;font-size:1.1rem;line-height:1.2;font-family:var(--body)}
+
+/* ---------- cards & rows ---------- */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:12px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:10px}
+.grow{flex:1;min-width:0}
+.name{font-weight:600}
+.meta{font-size:.78rem;color:var(--ink-soft)}
+.tagchip{
+  display:inline-block;font-size:.72rem;font-weight:600;letter-spacing:.02em;
+  background:var(--concrete);border:1px solid var(--line);border-radius:999px;
+  padding:1px 8px;margin:2px 4px 0 0;color:var(--ink-soft);
+}
+
+/* ---------- buttons ---------- */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  border-radius:8px;padding:10px 16px;font-weight:600;border:1px solid transparent;
+}
+.btn-primary{background:var(--blue);color:#fff}
+.btn-primary:active{background:var(--blue-deep)}
+.btn-ghost{border-color:var(--line);background:var(--card);color:var(--ink)}
+.btn-danger{border-color:var(--danger);color:var(--danger);background:var(--card)}
+.btn-paint{background:var(--paint);color:var(--paint-ink)}
+.btn-block{display:flex;width:100%}
+.btn-sm{padding:6px 10px;font-size:.85rem;border-radius:6px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.iconbtn{padding:8px;border-radius:8px;color:var(--ink-soft);font-size:1rem}
+.iconbtn:active{background:var(--concrete)}
+
+/* ---------- select lists (calculate) ---------- */
+.selhead{display:flex;align-items:baseline;gap:8px;margin:14px 0 6px}
+.selhead h2{margin:0;flex:1}
+.selhead .count{font-family:var(--disp);font-size:1.1rem;color:var(--blue);font-weight:700}
+.linkbtn{color:var(--blue);font-size:.82rem;font-weight:600;text-decoration:underline;text-underline-offset:2px}
+.pickrow{
+  display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+  background:var(--card);border:1px solid var(--line);border-radius:8px;
+  padding:10px 12px;margin-bottom:6px;
+}
+.pickrow .box{
+  width:22px;height:22px;border:2px solid var(--ink-soft);border-radius:5px;flex:none;
+  display:flex;align-items:center;justify-content:center;font-size:.85rem;color:#fff;
+}
+.pickrow.on{border-color:var(--blue);background:#F2F6FC}
+.pickrow.on .box{background:var(--blue);border-color:var(--blue)}
+
+/* ---------- results: the sign board ---------- */
+.result-card{
+  background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+  box-shadow:var(--shadow);margin-bottom:12px;overflow:hidden;
+}
+.result-card.best{border:2px solid var(--paint)}
+.beststripe{
+  background:repeating-linear-gradient(-45deg,var(--paint),var(--paint) 14px,#F3CC58 14px,#F3CC58 28px);
+  color:var(--paint-ink);font-family:var(--disp);font-weight:700;letter-spacing:.12em;
+  text-transform:uppercase;font-size:.8rem;text-align:center;padding:3px;
+}
+.result-main{display:flex;gap:12px;padding:12px}
+.sign{
+  flex:none;width:56px;height:56px;background:var(--blue);color:#fff;border-radius:8px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-family:var(--disp);
+}
+.sign .p{font-size:24px;font-weight:700;line-height:1}
+.sign .rk{font-size:.68rem;letter-spacing:.08em;opacity:.85}
+.result-name{font-family:var(--disp);font-weight:600;font-size:1.2rem;line-height:1.15}
+.dist-line{display:flex;align-items:baseline;gap:6px;margin-top:2px}
+.dist-big{font-family:var(--disp);font-weight:700;font-size:1.5rem;font-variant-numeric:tabular-nums}
+.dist-unit{font-size:.8rem;color:var(--ink-soft)}
+.worst-line{font-size:.8rem;color:var(--ink-soft);margin-top:2px}
+.worst-line b{color:var(--ink)}
+.bars{padding:0 12px 12px}
+.bar{height:8px;border-radius:4px;background:var(--concrete);position:relative;overflow:hidden;margin-top:4px}
+.bar>span{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--blue)}
+.bar.worstbar>span{background:#9FB6D6}
+.barlabel{display:flex;justify-content:space-between;font-size:.7rem;color:var(--ink-soft);margin-top:6px}
+.perdest{border-top:1px dashed var(--line);padding:8px 12px;font-size:.82rem;display:none}
+.result-card.open .perdest{display:block}
+.perdest .row{padding:2px 0}
+.perdest .d{font-variant-numeric:tabular-nums;color:var(--ink-soft)}
+.expander{width:100%;text-align:center;font-size:.75rem;color:var(--blue);padding:6px;border-top:1px solid var(--line)}
+
+.result-meta{font-size:.78rem;color:var(--ink-soft);margin:4px 0 12px}
+.timebadge{
+  display:inline-block;background:var(--concrete);border:1px solid var(--line);
+  border-radius:999px;padding:1px 8px;font-size:.72rem;font-weight:600;color:var(--ink-soft)
+}
+
+/* ---------- forms / modals ---------- */
+.overlay{
+  position:fixed;inset:0;background:rgba(35,38,43,.5);z-index:50;
+  display:none;align-items:flex-end;justify-content:center;
+}
+.overlay.show{display:flex}
+.sheet{
+  background:var(--card);width:100%;max-width:560px;border-radius:16px 16px 0 0;
+  padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:88dvh;overflow-y:auto;
+}
+.sheet h3{font-family:var(--disp);font-weight:600;font-size:1.3rem;text-transform:uppercase;letter-spacing:.03em;margin-bottom:12px}
+.field{margin-bottom:12px}
+.field label{display:block;font-size:.78rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:4px}
+.field input[type=text]{
+  width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;
+}
+.field input:focus{border-color:var(--blue);outline:none}
+.tagpick{display:flex;flex-wrap:wrap;gap:6px}
+.tagpick button{
+  border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:.85rem;background:var(--card)
+}
+.tagpick button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.sheet .actions{display:flex;gap:8px;margin-top:14px}
+.sheet .actions .btn{flex:1}
+.coord-status{font-size:.85rem;padding:10px;border-radius:8px;background:var(--concrete);margin-bottom:10px}
+.coord-status.ok{background:#E7F2EB;color:var(--ok)}
+.coord-status.err{background:#F6E7E4;color:var(--danger)}
+
+/* ---------- GPS capture ---------- */
+.gps-big{
+  width:100%;padding:22px;border-radius:12px;background:var(--blue);color:#fff;
+  font-family:var(--disp);font-size:1.3rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;
+}
+.gps-big:active{background:var(--blue-deep)}
+.gps-stats{display:flex;gap:8px;margin:12px 0}
+.gps-stat{flex:1;background:var(--concrete);border-radius:8px;padding:8px;text-align:center}
+.gps-stat .v{font-family:var(--disp);font-size:1.4rem;font-weight:700;font-variant-numeric:tabular-nums}
+.gps-stat .l{font-size:.68rem;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft)}
+
+/* ---------- misc ---------- */
+.empty{
+  text-align:center;color:var(--ink-soft);padding:28px 16px;border:1.5px dashed var(--line);
+  border-radius:var(--r);font-size:.9rem;margin-bottom:10px;
+}
+.subtabs{display:flex;gap:6px;margin-bottom:12px}
+.subtabs button{
+  flex:1;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);
+  font-family:var(--disp);font-weight:600;text-transform:uppercase;letter-spacing:.04em;
+}
+.subtabs button.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+.fab-space{height:8px}
+.toast{
+  position:fixed;bottom:calc(76px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  background:var(--ink);color:#fff;padding:9px 16px;border-radius:999px;font-size:.85rem;
+  z-index:60;opacity:0;pointer-events:none;transition:opacity .2s;white-space:nowrap;
+}
+.toast.show{opacity:1}
+.histrow{border-top:1px solid var(--line);padding:8px 0;display:flex;align-items:center;gap:8px}
+.histrow:first-of-type{border-top:none}
+.warnbox{background:#FBF3DB;border:1px solid #E9D392;border-radius:8px;padding:8px 10px;font-size:.82rem;color:#6B5310;margin-bottom:10px}
+.mbadge{display:inline-block;font-size:.66rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;background:#E4EDF8;color:var(--blue);border-radius:999px;padding:0 6px;vertical-align:1px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="p-badge">P</div>
+  <div class="grow">
+    <h1>Parking Finder</h1>
+    <div class="sub">Shortest walk wins</div>
+  </div>
+</header>
+
+<main>
+  <div id="view-calc" class="view"></div>
+  <div id="view-loadouts" class="view"></div>
+  <div id="view-spots" class="view"></div>
+  <div id="view-tags" class="view"></div>
+</main>
+
+<nav class="tabbar">
+  <button data-tab="calc"><span class="ico">🧮</span>Calculate</button>
+  <button data-tab="loadouts"><span class="ico">🗂</span>Loadouts</button>
+  <button data-tab="spots"><span class="ico">📍</span>Spots</button>
+  <button data-tab="tags"><span class="ico">🏷</span>Tags</button>
+</nav>
+
+<div class="overlay" id="overlay"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+
+/* =====================================================================
+   STORAGE ADAPTER
+   Uses Capacitor Preferences when running inside the wrapped APK,
+   falls back to localStorage in a plain browser. Same async API both
+   ways, so the Capacitor wrap requires zero changes here.
+===================================================================== */
+const Store = (() => {
+  const KEY = "parkfinder:v1";
+  const cap = () => window.Capacitor?.Plugins?.Preferences || null;
+  return {
+    async load() {
+      try {
+        const p = cap();
+        const raw = p ? (await p.get({ key: KEY })).value : localStorage.getItem(KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) { console.error("load failed", e); return null; }
+    },
+    async save(data) {
+      try {
+        const raw = JSON.stringify(data);
+        const p = cap();
+        if (p) await p.set({ key: KEY, value: raw });
+        else localStorage.setItem(KEY, raw);
+      } catch (e) { console.error("save failed", e); toast("Could not save — storage error"); }
+    }
+  };
+})();
+
+/* ===================== STATE ===================== */
+let db = { destinations: [], parkings: [], tags: [], loadouts: [], routes: [] };
+
+const ui = {
+  tab: "calc",
+  spotsTab: "destinations",
+  selDest: new Set(),
+  selPark: new Set(),
+  results: null,          // ad-hoc result entry (not saved unless user saves)
+  openLoadoutId: null,    // loadout detail view
+  viewingEntryIdx: null,  // which history entry is displayed (null = latest)
+};
+
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : "id-" + Date.now() + "-" + Math.random().toString(36).slice(2));
+const byId = (arr, id) => arr.find(x => x.id === id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+async function persist() { await Store.save(db); }
+
+/* ===================== GEO MATH ===================== */
+function haversineM(a, b) {
+  const R = 6371000, rad = d => d * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function fmtDist(m) {
+  const ft = m * 3.28084;
+  if (ft >= 5280) return { big: (ft / 5280).toFixed(2), unit: "mi", sub: Math.round(m) + " m" };
+  return { big: Math.round(ft).toLocaleString(), unit: "ft", sub: Math.round(m) + " m" };
+}
+const walkMin = m => Math.max(1, Math.round(m / 84)); // ~1.4 m/s walking pace
+function todBucket(ts) {
+  const h = new Date(ts).getHours();
+  return h < 12 ? "morning" : h < 17 ? "afternoon" : "evening";
+}
+const fmtWhen = ts => new Date(ts).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+function parseLatLng(str) {
+  const m = String(str).trim().match(/^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (!m) return null;
+  const lat = parseFloat(m[1]), lng = parseFloat(m[2]);
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat, lng };
+}
+
+/* Measured walks: a route ties one parking spot to one destination.
+   Shortest sample is used — GPS noise only ever ADDS fake distance to a
+   fixed path, so the shortest recording is the closest to the truth.   */
+const routeFor = (parkingId, destId) => db.routes.find(r => r.parkingId === parkingId && r.destId === destId);
+const routeLen = r => Math.min(...r.samples.map(s => s.m));
+
+/* ===================== CALCULATION =====================
+   Returns a fully denormalized snapshot so history entries stay
+   readable even after spots are renamed, moved, or deleted.        */
+function runCalculation(destIds, parkIds) {
+  const dests = destIds.map(id => byId(db.destinations, id)).filter(Boolean);
+  const parks = parkIds.map(id => byId(db.parkings, id)).filter(Boolean);
+  if (!dests.length || !parks.length) return null;
+
+  const rows = parks.map(p => {
+    const per = dests.map(d => {
+      const rt = routeFor(p.id, d.id);
+      return { name: d.name, dist: rt ? routeLen(rt) : haversineM(p, d), measured: !!rt };
+    });
+    const avg = per.reduce((s, x) => s + x.dist, 0) / per.length;
+    const worst = per.reduce((a, b) => (b.dist > a.dist ? b : a));
+    return { parkingId: p.id, name: p.name, avg, worst: worst.dist, worstName: worst.name, per };
+  }).sort((a, b) => a.avg - b.avg);
+
+  return {
+    timestamp: Date.now(),
+    destNames: dests.map(d => d.name),
+    parkNames: parks.map(p => p.name),
+    missingDest: destIds.length - dests.length,
+    missingPark: parkIds.length - parks.length,
+    rows
+  };
+}
+
+/* ===================== RENDER: RESULT BLOCK ===================== */
+function renderResultBlock(entry, opts = {}) {
+  const maxWorst = Math.max(...entry.rows.map(r => r.worst), 1);
+  const when = fmtWhen(entry.timestamp);
+  const missing = (entry.missingDest || 0) + (entry.missingPark || 0);
+  let html = `
+    <div class="result-meta">
+      ${opts.label ? `<b>${esc(opts.label)}</b> · ` : ""}Calculated ${esc(when)}
+      <span class="timebadge">${todBucket(entry.timestamp)}</span><br>
+      ${entry.destNames.length} destination${entry.destNames.length !== 1 ? "s" : ""} ·
+      ${entry.parkNames.length} parking spot${entry.parkNames.length !== 1 ? "s" : ""}${entry.rows.some(r => r.per.some(x => x.measured)) ? ` · <span class="mbadge">walked</span> = measured on foot, rest is straight-line` : ""}
+    </div>`;
+  if (missing) html += `<div class="warnbox">${missing} spot${missing !== 1 ? "s were" : " was"} deleted since this loadout was made and couldn't be included.</div>`;
+
+  html += entry.rows.map((r, i) => {
+    const avg = fmtDist(r.avg), worst = fmtDist(r.worst);
+    return `
+    <div class="result-card ${i === 0 ? "best" : ""}" data-expand="${i}">
+      ${i === 0 ? `<div class="beststripe">Best lot — shortest average walk</div>` : ""}
+      <div class="result-main">
+        <div class="sign"><span class="p">P</span><span class="rk">#${i + 1}</span></div>
+        <div class="grow">
+          <div class="result-name">${esc(r.name)}</div>
+          <div class="dist-line">
+            <span class="dist-big">${avg.big}</span><span class="dist-unit">${avg.unit} avg · ~${walkMin(r.avg)} min walk</span>
+          </div>
+          <div class="worst-line">Longest walk: <b>${worst.big} ${worst.unit}</b> to ${esc(r.worstName)}</div>
+        </div>
+      </div>
+      <div class="bars">
+        <div class="bar"><span style="width:${(r.avg / maxWorst) * 100}%"></span></div>
+        <div class="bar worstbar"><span style="width:${(r.worst / maxWorst) * 100}%"></span></div>
+        <div class="barlabel"><span>▮ average</span><span>▮ worst case</span></div>
+      </div>
+      <div class="perdest">
+        ${r.per.slice().sort((a, b) => a.dist - b.dist).map(x => {
+          const f = fmtDist(x.dist);
+          return `<div class="row"><span class="grow">${esc(x.name)}${x.measured ? ` <span class="mbadge">walked</span>` : ""}</span><span class="d">${f.big} ${f.unit}</span></div>`;
+        }).join("")}
+      </div>
+      <button class="expander" data-toggle="${i}">show walk to each destination</button>
+    </div>`;
+  }).join("");
+  return html;
+}
+
+function wireExpanders(container) {
+  container.querySelectorAll("[data-toggle]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const card = btn.closest(".result-card");
+      const open = card.classList.toggle("open");
+      btn.textContent = open ? "hide breakdown" : "show walk to each destination";
+    });
+  });
+}
+
+/* ===================== VIEW: CALCULATE ===================== */
+function renderCalc() {
+  const v = document.getElementById("view-calc");
+  const pickList = (items, sel, kind) => {
+    if (!items.length) return `<div class="empty">No ${kind === "d" ? "destinations" : "parking spots"} yet. Add them in the Spots tab.</div>`;
+    return items.map(s => `
+      <button class="pickrow ${sel.has(s.id) ? "on" : ""}" data-pick="${kind}" data-id="${esc(s.id)}">
+        <span class="box">${sel.has(s.id) ? "✓" : ""}</span>
+        <span class="grow">
+          <span class="name">${esc(s.name)}</span>
+          ${s.tags.length ? `<br>${s.tags.map(tid => { const t = byId(db.tags, tid); return t ? `<span class="tagchip">${esc(t.name)}</span>` : ""; }).join("")}` : ""}
+        </span>
+      </button>`).join("");
+  };
+
+  // Tag quick-select: tapping a tag toggles every spot carrying it.
+  const tagBar = (items, sel, kind) => {
+    const used = db.tags.filter(t => items.some(s => s.tags.includes(t.id)));
+    if (!used.length) return "";
+    return `<div class="tagpick" style="margin-bottom:8px">` + used.map(t => {
+      const ids = items.filter(s => s.tags.includes(t.id)).map(s => s.id);
+      const allOn = ids.every(id => sel.has(id));
+      return `<button data-qtag="${esc(t.id)}" data-qkind="${kind}" class="${allOn ? "on" : ""}">${esc(t.name)} · ${ids.length}</button>`;
+    }).join("") + `</div>`;
+  };
+
+  v.innerHTML = `
+    <div class="selhead"><h2>Destinations</h2><span class="count">${ui.selDest.size}</span>
+      <button class="linkbtn" data-selall="d">all</button><button class="linkbtn" data-selnone="d">none</button></div>
+    ${tagBar(db.destinations, ui.selDest, "d")}
+    ${pickList(db.destinations, ui.selDest, "d")}
+    <div class="selhead"><h2>Parking</h2><span class="count">${ui.selPark.size}</span>
+      <button class="linkbtn" data-selall="p">all</button><button class="linkbtn" data-selnone="p">none</button></div>
+    ${tagBar(db.parkings, ui.selPark, "p")}
+    ${pickList(db.parkings, ui.selPark, "p")}
+    <div class="fab-space"></div>
+    <button class="btn btn-primary btn-block" id="btn-calc" ${ui.selDest.size && ui.selPark.size ? "" : "disabled"}>
+      Calculate best lot
+    </button>
+    <div id="calc-results" style="margin-top:16px"></div>`;
+
+  v.querySelectorAll("[data-pick]").forEach(b => b.addEventListener("click", () => {
+    const set = b.dataset.pick === "d" ? ui.selDest : ui.selPark;
+    set.has(b.dataset.id) ? set.delete(b.dataset.id) : set.add(b.dataset.id);
+    renderCalc();
+  }));
+  v.querySelectorAll("[data-selall]").forEach(b => b.addEventListener("click", () => {
+    const [set, arr] = b.dataset.selall === "d" ? [ui.selDest, db.destinations] : [ui.selPark, db.parkings];
+    arr.forEach(s => set.add(s.id)); renderCalc();
+  }));
+  v.querySelectorAll("[data-selnone]").forEach(b => b.addEventListener("click", () => {
+    (b.dataset.selnone === "d" ? ui.selDest : ui.selPark).clear(); renderCalc();
+  }));
+  v.querySelectorAll("[data-qtag]").forEach(b => b.addEventListener("click", () => {
+    const [set, arr] = b.dataset.qkind === "d" ? [ui.selDest, db.destinations] : [ui.selPark, db.parkings];
+    const ids = arr.filter(s => s.tags.includes(b.dataset.qtag)).map(s => s.id);
+    const allOn = ids.every(id => set.has(id));
+    ids.forEach(id => allOn ? set.delete(id) : set.add(id));
+    renderCalc();
+  }));
+
+  v.querySelector("#btn-calc")?.addEventListener("click", () => {
+    ui.results = runCalculation([...ui.selDest], [...ui.selPark]);
+    renderCalc();
+    if (ui.results) showAdhocResults();
+  });
+
+  if (ui.results) showAdhocResults();
+
+  function showAdhocResults() {
+    const box = v.querySelector("#calc-results");
+    box.innerHTML = renderResultBlock(ui.results) + `
+      <button class="btn btn-paint btn-block" id="btn-saveloadout">Save this as a loadout</button>
+      <p class="hint" style="margin-top:8px">Nothing is saved unless you save it — this result disappears when you leave.</p>`;
+    wireExpanders(box);
+    box.querySelector("#btn-saveloadout").addEventListener("click", openSaveLoadoutSheet);
+    box.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+
+function openSaveLoadoutSheet() {
+  openSheet(`
+    <h3>Save loadout</h3>
+    <div class="field"><label for="lo-name">Name</label>
+      <input type="text" id="lo-name" placeholder="e.g. Tuesday" maxlength="60" autocomplete="off"></div>
+    <p class="hint">Saves the current selection (${ui.selDest.size} destinations, ${ui.selPark.size} parking spots) plus this result as its first history entry.</p>
+    <div class="actions">
+      <button class="btn btn-ghost" data-close>Cancel</button>
+      <button class="btn btn-primary" id="lo-save">Save</button>
+    </div>`);
+  document.getElementById("lo-save").addEventListener("click", async () => {
+    const name = document.getElementById("lo-name").value.trim();
+    if (!name) { toast("Give it a name first"); return; }
+    db.loadouts.push({
+      id: uid(), name, createdAt: Date.now(),
+      destinationIds: [...ui.selDest], parkingIds: [...ui.selPark],
+      history: ui.results ? [ui.results] : []
+    });
+    await persist(); closeSheet(); toast(`Loadout “${name}” saved`);
+  });
+}
+
+/* ===================== VIEW: LOADOUTS ===================== */
+function renderLoadouts() {
+  const v = document.getElementById("view-loadouts");
+  if (ui.openLoadoutId) return renderLoadoutDetail(v);
+
+  if (!db.loadouts.length) {
+    v.innerHTML = `<h2>Loadouts</h2>
+      <div class="empty">No loadouts yet.<br>Run a calculation in the Calculate tab, then save it under a name like “Tuesday.”</div>`;
+    return;
+  }
+  v.innerHTML = `<h2>Loadouts</h2>` + db.loadouts.map(lo => {
+    const last = lo.history[lo.history.length - 1];
+    const best = last?.rows[0];
+    return `
+    <button class="card row" style="width:100%;text-align:left" data-open-lo="${esc(lo.id)}">
+      <div class="grow">
+        <div class="name" style="font-family:var(--disp);font-size:1.15rem">${esc(lo.name)}</div>
+        <div class="meta">${lo.destinationIds.length} destinations · ${lo.parkingIds.length} parkings · ${lo.history.length} logged result${lo.history.length !== 1 ? "s" : ""}</div>
+        ${best ? `<div class="meta">Last best: <b>${esc(best.name)}</b> · ${fmtWhen(last.timestamp)}</div>` : `<div class="meta">No results logged yet</div>`}
+      </div>
+      <span style="color:var(--ink-soft)">›</span>
+    </button>`;
+  }).join("");
+  v.querySelectorAll("[data-open-lo]").forEach(b => b.addEventListener("click", () => {
+    ui.openLoadoutId = b.dataset.openLo; ui.viewingEntryIdx = null; renderLoadouts();
+  }));
+}
+
+function renderLoadoutDetail(v) {
+  const lo = byId(db.loadouts, ui.openLoadoutId);
+  if (!lo) { ui.openLoadoutId = null; return renderLoadouts(); }
+  const idx = ui.viewingEntryIdx ?? lo.history.length - 1;
+  const entry = lo.history[idx];
+  const isLatest = idx === lo.history.length - 1;
+
+  v.innerHTML = `
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn btn-ghost btn-sm" id="lo-back">‹ Loadouts</button>
+      <h2 class="grow" style="margin:0">${esc(lo.name)}</h2>
+      <button class="iconbtn" id="lo-delete" title="Delete loadout" aria-label="Delete loadout">🗑</button>
+    </div>
+    <div id="lo-result">
+      ${entry
+        ? (isLatest ? "" : `<div class="warnbox">Viewing an older entry from ${fmtWhen(entry.timestamp)}. <button class="linkbtn" id="lo-latest">Jump to latest</button></div>`)
+          + renderResultBlock(entry, { label: isLatest ? "Last logged result" : "History entry" })
+        : `<div class="empty">No results logged for this loadout yet. Recalculate to log the first one.</div>`}
+    </div>
+    <button class="btn btn-primary btn-block" id="lo-recalc">Recalculate now (logs a new entry)</button>
+    <h2>History</h2>
+    <div class="card">
+      ${lo.history.length ? lo.history.map((h, i) => `
+        <div class="histrow">
+          <button class="linkbtn grow" style="text-align:left" data-hist="${i}">
+            ${fmtWhen(h.timestamp)} <span class="timebadge">${todBucket(h.timestamp)}</span>
+            ${i === idx ? " — viewing" : ""}
+          </button>
+          <span class="meta">best: ${esc(h.rows[0]?.name ?? "—")}</span>
+        </div>`).reverse().join("") : `<div class="meta">Empty — recalculate to start the log.</div>`}
+    </div>`;
+
+  wireExpanders(v.querySelector("#lo-result"));
+  v.querySelector("#lo-back").addEventListener("click", () => { ui.openLoadoutId = null; renderLoadouts(); });
+  v.querySelector("#lo-latest")?.addEventListener("click", () => { ui.viewingEntryIdx = null; renderLoadouts(); });
+  v.querySelectorAll("[data-hist]").forEach(b => b.addEventListener("click", () => {
+    ui.viewingEntryIdx = parseInt(b.dataset.hist, 10); renderLoadouts();
+  }));
+  v.querySelector("#lo-recalc").addEventListener("click", async () => {
+    const entry2 = runCalculation(lo.destinationIds, lo.parkingIds);
+    if (!entry2) { toast("Every spot in this loadout has been deleted"); return; }
+    lo.history.push(entry2);
+    ui.viewingEntryIdx = null;
+    await persist(); renderLoadouts(); toast("New result logged");
+  });
+  v.querySelector("#lo-delete").addEventListener("click", () => {
+    confirmSheet(`Delete loadout “${esc(lo.name)}” and its ${lo.history.length} logged result${lo.history.length !== 1 ? "s" : ""}? Your spots are not affected.`, async () => {
+      db.loadouts = db.loadouts.filter(x => x.id !== lo.id);
+      ui.openLoadoutId = null;
+      await persist(); renderLoadouts(); toast("Loadout deleted");
+    });
+  });
+}
+
+/* ===================== VIEW: SPOTS ===================== */
+function renderSpots() {
+  const v = document.getElementById("view-spots");
+  const subtabs = `
+    <div class="subtabs">
+      <button data-stab="destinations" class="${ui.spotsTab === "destinations" ? "active" : ""}">Destinations</button>
+      <button data-stab="parkings" class="${ui.spotsTab === "parkings" ? "active" : ""}">Parking</button>
+      <button data-stab="walks" class="${ui.spotsTab === "walks" ? "active" : ""}">Walks</button>
+    </div>`;
+  if (ui.spotsTab === "walks") return renderWalks(v, subtabs);
+  const isDest = ui.spotsTab === "destinations";
+  const list = isDest ? db.destinations : db.parkings;
+
+  v.innerHTML = subtabs + `
+    <button class="btn btn-primary btn-block" id="spot-add">+ Add ${isDest ? "destination" : "parking spot"}</button>
+    <div style="height:12px"></div>
+    ${list.length ? list.map(s => `
+      <div class="card row">
+        <div class="grow">
+          <div class="name">${esc(s.name)}</div>
+          <div class="meta">${s.lat.toFixed(5)}, ${s.lng.toFixed(5)} · logged ${fmtWhen(s.createdAt)}</div>
+          ${s.tags.length ? s.tags.map(tid => { const t = byId(db.tags, tid); return t ? `<span class="tagchip">${esc(t.name)}</span>` : ""; }).join("") : ""}
+        </div>
+        <button class="iconbtn" data-edit="${esc(s.id)}" aria-label="Edit">✏️</button>
+        <button class="iconbtn" data-del="${esc(s.id)}" aria-label="Delete">🗑</button>
+      </div>`).join("")
+    : `<div class="empty">${isDest ? "No destinations logged. A destination is anywhere you walk to — a classroom, an office, the library." : "No parking spots logged. Stand in a lot (or paste its coordinates) to add one."}</div>`}`;
+
+  v.querySelectorAll("[data-stab]").forEach(b => b.addEventListener("click", () => { ui.spotsTab = b.dataset.stab; renderSpots(); }));
+  v.querySelector("#spot-add").addEventListener("click", () => openSpotSheet(null, isDest ? "destinations" : "parkings"));
+  v.querySelectorAll("[data-edit]").forEach(b => b.addEventListener("click", () => openSpotSheet(b.dataset.edit, isDest ? "destinations" : "parkings")));
+  v.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => {
+    const s = byId(list, b.dataset.del);
+    confirmSheet(`Delete “${esc(s.name)}”? It will be removed from any loadout selections, but past logged results keep their record of it.`, async () => {
+      if (isDest) {
+        db.destinations = db.destinations.filter(x => x.id !== s.id);
+        ui.selDest.delete(s.id);
+        db.loadouts.forEach(lo => lo.destinationIds = lo.destinationIds.filter(i => i !== s.id));
+      } else {
+        db.parkings = db.parkings.filter(x => x.id !== s.id);
+        ui.selPark.delete(s.id);
+        db.loadouts.forEach(lo => lo.parkingIds = lo.parkingIds.filter(i => i !== s.id));
+      }
+      db.routes = db.routes.filter(r => r.parkingId !== s.id && r.destId !== s.id);
+      await persist(); renderSpots(); toast("Deleted");
+    });
+  }));
+}
+
+/* ---------- spot editor sheet (with GPS capture + manual entry) ---------- */
+const capture = { readings: [], busy: false };
+
+function openSpotSheet(spotId, kind) {
+  const list = kind === "destinations" ? db.destinations : db.parkings;
+  const spot = spotId ? byId(list, spotId) : null;
+  capture.readings = [];
+  let coords = spot ? { lat: spot.lat, lng: spot.lng } : null;
+  const selTags = new Set(spot ? spot.tags : []);
+  const secure = window.isSecureContext && !!navigator.geolocation;
+
+  openSheet(`
+    <h3>${spot ? "Edit" : "New"} ${kind === "destinations" ? "destination" : "parking spot"}</h3>
+    <div class="field"><label for="sp-name">Name</label>
+      <input type="text" id="sp-name" value="${esc(spot?.name ?? "")}" placeholder="${kind === "destinations" ? "Building 3, Room 112" : "North Lot"}" maxlength="80" autocomplete="off"></div>
+    <div class="field"><label>Tags ${db.tags.length ? "" : "— none yet (make them in the Tags tab)"}</label>
+      <div class="tagpick" id="sp-tags">
+        ${db.tags.map(t => `<button data-tag="${esc(t.id)}" class="${selTags.has(t.id) ? "on" : ""}">${esc(t.name)}</button>`).join("")}
+      </div></div>
+    <div class="field"><label>Location</label>
+      <div class="coord-status ${coords ? "ok" : ""}" id="sp-coordstat">
+        ${coords ? `Set: ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}` : "Not set — capture with GPS or paste coordinates."}
+      </div>
+      ${secure ? `
+        <button class="gps-big" id="gps-capture">📡 Log GPS reading</button>
+        <div class="gps-stats">
+          <div class="gps-stat"><div class="v" id="gps-count">0</div><div class="l">readings</div></div>
+          <div class="gps-stat"><div class="v" id="gps-acc">—</div><div class="l">est. accuracy</div></div>
+        </div>
+        <p class="hint">Stand at the spot and tap several times — readings are averaged to cut GPS drift.</p>`
+      : `<div class="coord-status err">GPS needs a secure page (HTTPS or localhost) — or it's unsupported here. Use manual entry below.</div>`}
+      <div class="field" style="margin-top:8px"><label for="sp-manual">Manual entry — paste “lat, lng”</label>
+        <input type="text" id="sp-manual" placeholder="44.9276, -123.0284" autocomplete="off" inputmode="decimal">
+      </div>
+      <button class="btn btn-ghost btn-sm" id="sp-usemanual">Use pasted coordinates</button>
+    </div>
+    <div class="actions">
+      <button class="btn btn-ghost" data-close>Cancel</button>
+      <button class="btn btn-primary" id="sp-save">${spot ? "Save changes" : "Add spot"}</button>
+    </div>`);
+
+  document.getElementById("sp-tags").querySelectorAll("[data-tag]").forEach(b =>
+    b.addEventListener("click", () => {
+      const id = b.dataset.tag;
+      selTags.has(id) ? (selTags.delete(id), b.classList.remove("on")) : (selTags.add(id), b.classList.add("on"));
+    }));
+
+  const stat = document.getElementById("sp-coordstat");
+  const setCoords = (c, note) => {
+    coords = c;
+    stat.className = "coord-status ok";
+    stat.textContent = `Set: ${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}${note ? " · " + note : ""}`;
+  };
+
+  document.getElementById("gps-capture")?.addEventListener("click", () => {
+    if (capture.busy) return;
+    capture.busy = true;
+    navigator.geolocation.getCurrentPosition(pos => {
+      capture.busy = false;
+      capture.readings.push({ lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy || 0 });
+      const n = capture.readings.length;
+      const avg = {
+        lat: capture.readings.reduce((s, r) => s + r.lat, 0) / n,
+        lng: capture.readings.reduce((s, r) => s + r.lng, 0) / n
+      };
+      const meanAcc = capture.readings.reduce((s, r) => s + r.acc, 0) / n;
+      const estAcc = meanAcc / Math.sqrt(n); // averaging n readings tightens the estimate
+      document.getElementById("gps-count").textContent = n;
+      document.getElementById("gps-acc").textContent = "±" + Math.round(estAcc) + "m";
+      setCoords(avg, `averaged over ${n} reading${n !== 1 ? "s" : ""}`);
+    }, err => {
+      capture.busy = false;
+      stat.className = "coord-status err";
+      stat.textContent = err.code === 1
+        ? "Location permission denied — allow it in browser settings, or paste coordinates below."
+        : "Couldn't get a GPS fix (" + esc(err.message) + "). Try again or paste coordinates.";
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+  });
+
+  document.getElementById("sp-usemanual").addEventListener("click", () => {
+    const parsed = parseLatLng(document.getElementById("sp-manual").value);
+    if (!parsed) {
+      stat.className = "coord-status err";
+      stat.textContent = "That doesn't look like “lat, lng” — e.g. 44.9276, -123.0284";
+      return;
+    }
+    capture.readings = [];
+    const gc = document.getElementById("gps-count"); if (gc) gc.textContent = "0";
+    setCoords(parsed, "manual entry");
+  });
+
+  document.getElementById("sp-save").addEventListener("click", async () => {
+    const name = document.getElementById("sp-name").value.trim();
+    if (!name) { toast("Name is required"); return; }
+    if (!coords) { toast("Set a location first"); return; }
+    if (spot) {
+      Object.assign(spot, { name, lat: coords.lat, lng: coords.lng, tags: [...selTags] });
+    } else {
+      list.push({ id: uid(), name, lat: coords.lat, lng: coords.lng, tags: [...selTags], createdAt: Date.now() });
+    }
+    await persist(); closeSheet(); renderSpots(); toast(spot ? "Saved" : "Spot added");
+  });
+}
+
+/* ===================== WALKS: MEASURED PATHS ===================== */
+const rec = { watchId: null, wake: null, timer: null, points: [], dist: 0, started: 0, active: false, paused: false, pausedAt: 0 };
+
+function recorderCleanup() {
+  if (rec.watchId != null) { navigator.geolocation.clearWatch(rec.watchId); rec.watchId = null; }
+  if (rec.timer) { clearInterval(rec.timer); rec.timer = null; }
+  if (rec.wake) { try { rec.wake.release(); } catch (e) {} rec.wake = null; }
+  rec.active = false; rec.paused = false;
+}
+
+function renderWalks(v, subtabs) {
+  v.innerHTML = subtabs + `
+    <p class="hint">A walk is a measured, real-world path between a parking spot and a destination. Once a pair has one, calculations use it instead of the straight line — and mark it <span class="mbadge">walked</span>.</p>
+    <button class="btn btn-primary btn-block" id="walk-add">🚶 Record a walk</button>
+    <div style="height:12px"></div>
+    ${db.routes.length ? db.routes.map(r => {
+      const p = byId(db.parkings, r.parkingId), d = byId(db.destinations, r.destId);
+      const f = fmtDist(routeLen(r));
+      return `<div class="card row">
+        <div class="grow">
+          <div class="name">${esc(p?.name ?? "?")} ⇄ ${esc(d?.name ?? "?")}</div>
+          <div class="meta">${f.big} ${f.unit} on foot · ${r.samples.length} recording${r.samples.length !== 1 ? "s" : ""}${r.samples.length > 1 ? " · shortest kept" : ""}</div>
+        </div>
+        <button class="iconbtn" data-delroute="${esc(r.id)}" aria-label="Delete walk">🗑</button>
+      </div>`;
+    }).join("") : `<div class="empty">No walks recorded yet.<br>Straight-line distance is used until a pair has a measured walk.</div>`}`;
+
+  v.querySelectorAll("[data-stab]").forEach(b => b.addEventListener("click", () => { ui.spotsTab = b.dataset.stab; renderSpots(); }));
+  v.querySelector("#walk-add").addEventListener("click", openRecorderSheet);
+  v.querySelectorAll("[data-delroute]").forEach(b => b.addEventListener("click", () => {
+    confirmSheet("Delete this measured walk? Calculations for the pair go back to straight-line distance.", async () => {
+      db.routes = db.routes.filter(x => x.id !== b.dataset.delroute);
+      await persist(); renderSpots(); toast("Walk deleted");
+    });
+  }));
+}
+
+function openRecorderSheet() {
+  if (!db.parkings.length || !db.destinations.length) { toast("Add at least one parking spot and one destination first"); return; }
+  if (!(window.isSecureContext && navigator.geolocation)) { toast("Recording needs GPS — HTTPS or localhost only"); return; }
+  rec.points = []; rec.dist = 0; rec.paused = false;
+  const sel = `style="width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#fff"`;
+
+  openSheet(`
+    <h3>Record a walk</h3>
+    <div class="field"><label for="rec-park">Parking spot</label>
+      <select id="rec-park" ${sel}>${db.parkings.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select></div>
+    <div class="field"><label for="rec-dest">Destination</label>
+      <select id="rec-dest" ${sel}>${db.destinations.map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join("")}</select></div>
+    <p class="hint">Walk the pair in either direction. Keep the screen on and this page in front — the browser pauses GPS otherwise. Get stopped by a train or a chat? Tap the big button to pause; tap again to resume, and the gap is bridged as one straight segment.</p>
+    <div class="gps-stats">
+      <div class="gps-stat"><div class="v" id="rec-dist">0</div><div class="l">ft so far</div></div>
+      <div class="gps-stat"><div class="v" id="rec-pts">0</div><div class="l">points kept</div></div>
+      <div class="gps-stat"><div class="v" id="rec-time">0:00</div><div class="l">elapsed</div></div>
+    </div>
+    <button class="gps-big" id="rec-start">▶ Start recording</button>
+    <div class="actions">
+      <button class="btn btn-ghost" data-close>Cancel</button>
+      <button class="btn btn-paint" id="rec-stop" disabled>Stop &amp; save</button>
+    </div>`);
+
+  const startBtn = document.getElementById("rec-start");
+  const stopBtn = document.getElementById("rec-stop");
+
+  startBtn.addEventListener("click", async () => {
+    if (rec.active) { // already recording: toggle pause/resume
+      rec.paused = !rec.paused;
+      if (rec.paused) {
+        rec.pausedAt = Date.now();
+        startBtn.textContent = "▮▮ Paused — tap to resume";
+        startBtn.style.background = "var(--paint)"; startBtn.style.color = "var(--paint-ink)";
+      } else {
+        rec.started += Date.now() - rec.pausedAt; // elapsed excludes the pause
+        startBtn.textContent = "● Recording — tap to pause";
+        startBtn.style.background = ""; startBtn.style.color = "";
+      }
+      return;
+    }
+    rec.active = true;
+    startBtn.textContent = "● Recording — tap to pause";
+    stopBtn.disabled = false;
+    document.getElementById("rec-park").disabled = true;
+    document.getElementById("rec-dest").disabled = true;
+    rec.started = Date.now();
+    try { rec.wake = await navigator.wakeLock?.request("screen"); } catch (e) { /* not fatal */ }
+    rec.timer = setInterval(() => {
+      if (rec.paused) return;
+      const s = Math.floor((Date.now() - rec.started) / 1000);
+      const el = document.getElementById("rec-time");
+      if (el) el.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    }, 1000);
+    rec.watchId = navigator.geolocation.watchPosition(pos => {
+      if (rec.paused) return;                           // stopped for a train — ignore
+      const { latitude: lat, longitude: lng, accuracy: acc } = pos.coords;
+      if ((acc || 999) > 30) return;                    // too fuzzy to trust
+      const last = rec.points[rec.points.length - 1];
+      if (last) {
+        const d = haversineM(last, { lat, lng });
+        if (d < 5) return;                              // jitter, not walking
+        rec.dist += d;
+      }
+      rec.points.push({ lat, lng });
+      const de = document.getElementById("rec-dist"), pe = document.getElementById("rec-pts");
+      if (de) de.textContent = Math.round(rec.dist * 3.28084).toLocaleString();
+      if (pe) pe.textContent = rec.points.length;
+    }, err => {
+      toast(err.code === 1 ? "Location permission denied" : "GPS error: " + err.message);
+    }, { enableHighAccuracy: true, maximumAge: 0 });
+  });
+
+  stopBtn.addEventListener("click", async () => {
+    const dist = rec.dist, n = rec.points.length;
+    const pid = document.getElementById("rec-park").value;
+    const did = document.getElementById("rec-dest").value;
+    recorderCleanup();
+    closeSheet();
+    if (n < 3 || dist < 15) { toast("Walk too short to keep — it didn't register"); return; }
+    let rt = routeFor(pid, did);
+    if (!rt) { rt = { id: uid(), parkingId: pid, destId: did, samples: [] }; db.routes.push(rt); }
+    rt.samples.push({ m: dist, ts: Date.now(), n });
+    await persist();
+    ui.spotsTab = "walks"; renderSpots();
+    const f = fmtDist(routeLen(rt));
+    toast(`Walk saved — pair now measures ${f.big} ${f.unit}`);
+  });
+}
+
+/* ===================== VIEW: TAGS ===================== */
+function renderTags() {
+  const v = document.getElementById("view-tags");
+  const usage = tid =>
+    db.destinations.filter(s => s.tags.includes(tid)).length +
+    db.parkings.filter(s => s.tags.includes(tid)).length;
+
+  v.innerHTML = `
+    <h2>Tags</h2>
+    <p class="hint">One tag system, two jobs: group destinations (Tuesday, morning) and describe parking (covered, permit required). Deleting a tag removes it everywhere.</p>
+    <div class="row" style="margin-bottom:12px">
+      <input type="text" id="tag-new" placeholder="New tag name" maxlength="40" autocomplete="off"
+        style="flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:8px">
+      <button class="btn btn-primary" id="tag-add">Add</button>
+    </div>
+    ${db.tags.length ? db.tags.map(t => `
+      <div class="card row">
+        <span class="grow"><span class="name">${esc(t.name)}</span>
+          <span class="meta"> · on ${usage(t.id)} spot${usage(t.id) !== 1 ? "s" : ""}</span></span>
+        <button class="iconbtn" data-deltag="${esc(t.id)}" aria-label="Delete tag">🗑</button>
+      </div>`).join("")
+    : `<div class="empty">No tags yet. Try “Tuesday,” “morning,” or “permit required.”</div>`}`;
+
+  const add = async () => {
+    const inp = document.getElementById("tag-new");
+    const name = inp.value.trim();
+    if (!name) return;
+    if (db.tags.some(t => t.name.toLowerCase() === name.toLowerCase())) { toast("That tag already exists"); return; }
+    db.tags.push({ id: uid(), name });
+    await persist(); renderTags();
+    document.getElementById("tag-new").focus();
+  };
+  document.getElementById("tag-add").addEventListener("click", add);
+  document.getElementById("tag-new").addEventListener("keydown", e => { if (e.key === "Enter") add(); });
+
+  v.querySelectorAll("[data-deltag]").forEach(b => b.addEventListener("click", () => {
+    const t = byId(db.tags, b.dataset.deltag);
+    const n = usage(t.id);
+    confirmSheet(`Delete tag “${esc(t.name)}”? It will be removed from ${n} spot${n !== 1 ? "s" : ""}.`, async () => {
+      db.tags = db.tags.filter(x => x.id !== t.id);
+      [...db.destinations, ...db.parkings].forEach(s => s.tags = s.tags.filter(id => id !== t.id));
+      await persist(); renderTags(); toast("Tag deleted everywhere");
+    });
+  }));
+}
+
+/* ===================== SHEET / TOAST HELPERS ===================== */
+const overlay = document.getElementById("overlay");
+const sheet = document.getElementById("sheet");
+function openSheet(html) {
+  sheet.innerHTML = html;
+  overlay.classList.add("show");
+  sheet.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", closeSheet));
+}
+function closeSheet() { recorderCleanup(); overlay.classList.remove("show"); sheet.innerHTML = ""; }
+overlay.addEventListener("click", e => { if (e.target === overlay) closeSheet(); });
+
+function confirmSheet(msgHtml, onYes) {
+  openSheet(`
+    <h3>Are you sure?</h3>
+    <p style="margin-bottom:4px">${msgHtml}</p>
+    <div class="actions">
+      <button class="btn btn-ghost" data-close>Keep it</button>
+      <button class="btn btn-danger" id="cf-yes">Delete</button>
+    </div>`);
+  document.getElementById("cf-yes").addEventListener("click", () => { closeSheet(); onYes(); });
+}
+
+let toastTimer = null;
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+/* ===================== NAV & BOOT ===================== */
+const renderers = { calc: renderCalc, loadouts: renderLoadouts, spots: renderSpots, tags: renderTags };
+function switchTab(tab) {
+  ui.tab = tab;
+  if (tab !== "loadouts") { ui.openLoadoutId = null; ui.viewingEntryIdx = null; }
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+  document.getElementById("view-" + tab).classList.add("active");
+  document.querySelectorAll("nav.tabbar button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  renderers[tab]();
+}
+document.querySelectorAll("nav.tabbar button").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+
+(async function boot() {
+  const saved = await Store.load();
+  if (saved && Array.isArray(saved.destinations)) db = saved;
+  db.routes = db.routes || []; // migrate data saved before walks existed
+  // Deliberately no auto-calculation on open — the user picks a loadout
+  // or builds a selection as an explicit action (spec: "No auto-reload").
+  switchTab("calc");
+})();
+</script>
+</body>
+</html>
